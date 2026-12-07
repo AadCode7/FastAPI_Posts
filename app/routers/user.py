@@ -1,45 +1,32 @@
-from fastapi import FastAPI, Depends, HTTPException, status, APIRouter
-from .. import models,schemas, utils
-from ..database import get_db
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from .. import models, oauth2, schemas, utils
+from ..database import get_db
 
-router = APIRouter(
-    prefix="/users",
-    tags=['Users']
-)
+router = APIRouter(prefix="/users", tags=["Users"])
 
-#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# User Management #
-#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+@router.post("/", response_model=schemas.UserRead, status_code=status.HTTP_201_CREATED)
+def create_user(user_data: schemas.UserCreate, db: Session = Depends(get_db)):
+    if db.query(models.User).filter(models.User.email == user_data.email).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email is already registered.")
+    user = models.User(email=user_data.email, password=utils.hash_password(user_data.password))
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email is already registered.")
+    db.refresh(user)
+    return user
 
-##########
-# Create #
-##########
+@router.get("/me", response_model=schemas.UserRead)
+def read_current_user(current_user: models.User = Depends(oauth2.get_current_user)):
+    return current_user
 
-@router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.UserOut)
-def create_user(user: schemas.UserBase, db: Session = Depends(get_db)):
-    
-    # Hash password
-    hashed_password = utils.hash_password(user.password)
-    user.password = hashed_password
-
-    new_user = models.User(**user.dict())  # Unpacking the dictionary
-   
-    db.add(new_user)   
-    db.commit()
-    db.refresh(new_user)
-    return new_user
-
-@router.get("/{id}", response_model=schemas.UserOut)
-def get_user(id: int, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.id == id).first()
-
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User with ID {id} not found.")
-
-    return user  
-
-
-
-
-
+@router.get("/{user_id}", response_model=schemas.UserRead)
+def get_user(user_id: int, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+    return user

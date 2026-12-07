@@ -1,17 +1,10 @@
 from sqlalchemy import create_engine
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker
-from psycopg2 import OperationalError
-import psycopg2
-import time
-from psycopg2.extras import RealDictCursor
+from sqlalchemy.orm import declarative_base, sessionmaker
 from .config import settings
 
-#SQLALCHEMY_DATABASE_URL = "postgresql://postgres:1235@localhost/fastapi"
-SQLALCHEMY_DATABASE_URL = f"postgresql://{settings.database_username}:{settings.database_password}@{settings.database_hostname}:{settings.database_port}/{settings.database_name}"
-
-engine = create_engine(SQLALCHEMY_DATABASE_URL)
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
+engine = create_engine(settings.database_url, connect_args=connect_args, pool_pre_ping=True)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 Base = declarative_base()
 
 def get_db():
@@ -20,16 +13,3 @@ def get_db():
         yield db
     finally:
         db.close()
-'''
-# Connect to postgresql database
-while True:
-    try:
-        conn = psycopg2.connect(host='localhost', database='fastapi', user = 'postgres', password = '1235', cursor_factory=RealDictCursor)
-        cursor = conn.cursor()
-        print("Database connection was successful!")
-        break
-    except Exception as error:
-        print("Connecting to database failed")
-        print("Error: ", error)
-        time.sleep(2)
-'''

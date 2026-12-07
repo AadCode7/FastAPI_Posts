@@ -1,80 +1,54 @@
-from pydantic import BaseModel, EmailStr
 from datetime import datetime
-from typing import Optional, List
+from typing import Optional
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
-# Pydantic Models (Schemas)
-
-################
-# POST SCHEMAS #
-################
-
-class PostBase(BaseModel):
-    title: str
-    content: str
-    published: bool = True
-
-    class Config:
-        orm_mode = True
-
-class PostCreate(PostBase):
-    pass
-
-class PostUpdate(PostBase):
-    pass
-
-# How post data is sent to the client
-
-class PostResponse(PostBase):
-    id: int
-    created_at: datetime  # Assuming created_at is a string; adjust type as needed
-    owner_id: int
-    owner: Optional['UserOut']  # Nested user schema to show post owner details
-
-    class Config:
-        orm_mode = True
-
-class PostOut(BaseModel):
-    Post: PostResponse
-    votes: int
-
-    class Config:
-        orm_mode = True
-
-################
-# USER SCHEMAS #
-################
-
-class UserBase(BaseModel):
+class UserCreate(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(min_length=8, max_length=72)
 
-    class Config:
-        orm_mode = True
-
-# How user data is sent to the client
-
-class UserOut(BaseModel):
+class UserRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
     id: int
     email: EmailStr
     created_at: datetime
 
-    class Config:
-        orm_mode = True
+class PostBase(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    content: str = Field(min_length=1)
+    published: bool = True
 
-class UserLogin(BaseModel):
-    email: EmailStr
-    password: str
+class PostCreate(PostBase):
+    pass
+
+class PostUpdate(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    content: Optional[str] = Field(default=None, min_length=1)
+    published: Optional[bool] = None
+
+    @model_validator(mode="after")
+    def require_at_least_one_field(self):
+        if not self.model_fields_set:
+            raise ValueError("Provide at least one field to update.")
+        return self
+
+class PostRead(PostBase):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    created_at: datetime
+    owner_id: int
+    owner: UserRead
+
+class PostWithVotes(BaseModel):
+    post: PostRead
+    votes: int
 
 class Token(BaseModel):
     access_token: str
-    token_type: str
+    token_type: str = "bearer"
 
-class TokenData(BaseModel):
-    id: Optional[int] = None
+class VoteCreate(BaseModel):
+    post_id: int = Field(gt=0)
+    direction: int = Field(ge=0, le=1, description="1 adds an upvote; 0 removes it.")
 
-class Vote(BaseModel):
-    post_id: int
-    dir: int  # 1 for upvote, 0 for remove vote
-
-    class Config:
-        orm_mode = True
+class Message(BaseModel):
+    message: str
