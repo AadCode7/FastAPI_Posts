@@ -4,8 +4,8 @@ def register(client, email="person@example.com"):
 def login(client, email="person@example.com"):
     return client.post("/api/v1/auth/token", data={"username": email, "password": "strong-password-123"})
 
-def auth_headers(client):
-    response = login(client)
+def auth_headers(client, email="person@example.com"):
+    response = login(client, email)
     assert response.status_code == 200
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
@@ -42,7 +42,7 @@ def test_post_lifecycle_and_partial_update(client):
 
 def test_user_cannot_modify_another_users_post(client):
     register(client, "owner@example.com")
-    owner_headers = auth_headers(client)
+    owner_headers = auth_headers(client, "owner@example.com")
     created = client.post("/api/v1/posts/", json={"title": "Owned post", "content": "Content"}, headers=owner_headers)
     post_id = created.json()["id"]
     register(client, "other@example.com")

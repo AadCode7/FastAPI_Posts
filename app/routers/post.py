@@ -8,11 +8,11 @@ router = APIRouter(prefix="/posts", tags=["Posts"])
 
 @router.get("/", response_model=list[schemas.PostWithVotes])
 def list_posts(offset: int = Query(0, ge=0), limit: int = Query(10, ge=1, le=100), search: str | None = Query(None, max_length=100), db: Session = Depends(get_db)):
+    # Avoid eager-loading the owner into this aggregate query; SQLAlchemy loads
+    # the related owner when the response schema accesses it.
     query = db.query(models.Post, func.count(models.Vote.post_id).label("votes")).outerjoin(
         models.Vote, models.Vote.post_id == models.Post.id
-    ).options(joinedload(models.Post.owner)).group_by(models.Post.id).order_by(
-        models.Post.created_at.desc(), models.Post.id.desc()
-    )
+    ).group_by(models.Post.id).order_by(models.Post.created_at.desc(), models.Post.id.desc())
     if search:
         query = query.filter(models.Post.title.ilike(f"%{search}%"))
     return [{"post": post, "votes": votes} for post, votes in query.offset(offset).limit(limit).all()]
